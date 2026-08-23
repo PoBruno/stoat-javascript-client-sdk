@@ -11,6 +11,7 @@ import type {
   Category,
   DataBanCreate,
   DataCreateEmoji,
+  DataCreateSound,
   DataCreateServerChannel,
   DataEditRole,
   DataEditServer,
@@ -33,6 +34,7 @@ import { Permission } from "../permissions/definitions.js";
 import type { Channel } from "./Channel.js";
 import type { Emoji } from "./Emoji.js";
 import type { File } from "./File.js";
+import type { Sound } from "./Sound.js";
 import { ChannelInvite } from "./Invite.js";
 import { ServerBan } from "./ServerBan.js";
 import { ServerMember } from "./ServerMember.js";
@@ -794,6 +796,55 @@ export class Server {
     );
 
     return this.#collection.client.emojis.getOrCreate(emoji._id, emoji, true);
+  }
+
+  /**
+   * Create a soundboard sound
+   * @param autumnId Autumn upload id
+   * @param options Options
+   */
+  async createSound(
+    autumnId: string,
+    options: Omit<DataCreateSound, "parent">,
+  ): Promise<Sound> {
+    const sound = await this.#collection.client.api.put(
+      `/custom/sound/${autumnId as ""}`,
+      {
+        parent: {
+          type: "Server",
+          id: this.id,
+        },
+        ...options,
+      },
+    );
+
+    return this.#collection.client.sounds.getOrCreate(sound._id, sound, true);
+  }
+
+  /**
+   * Fetch a server's soundboard sounds
+   * @returns List of sounds
+   */
+  async fetchSounds(): Promise<Sound[]> {
+    const sounds = await this.#collection.client.api.get(
+      `/servers/${this.id as ""}/sounds`,
+    );
+
+    return sounds.map((sound) =>
+      this.#collection.client.sounds.getOrCreate(sound._id, sound),
+    );
+  }
+
+  /**
+   * Sounds already known for this server
+   *
+   * Reads the store rather than fetching, so the panel renders immediately and
+   * stays live as SoundCreate/SoundDelete events arrive.
+   */
+  get sounds(): Sound[] {
+    return [...this.#collection.client.sounds.values()].filter(
+      (sound) => sound.parent.type === "Server" && sound.parent.id === this.id,
+    );
   }
 
   /**

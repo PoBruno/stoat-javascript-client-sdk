@@ -95,8 +95,13 @@ export const Permission = {
   // Access server audit logs
   ViewAuditLogs: 2n ** 40n,
 
+  /**
+   * Play soundboard sounds in a voice channel
+   */
+  UseSoundboard: 2n ** 41n,
+
   // * Misc. permissions
-  // % Bits 41 to 52: free area
+  // % Bits 42 to 52: free area
   // % Bits 53 to 64: do not use
 
   // * Grant all permissions
@@ -133,7 +138,8 @@ export const DEFAULT_PERMISSION =
   Permission.Connect +
   Permission.Speak +
   Permission.Video +
-  Permission.Listen;
+  Permission.Listen +
+  Permission.UseSoundboard;
 
 /**
  * Permissions in saved messages channel

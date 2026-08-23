@@ -4,6 +4,7 @@ export * from "./Channel.js";
 export * from "./ChannelUnread.js";
 export * from "./ChannelWebhook.js";
 export * from "./Emoji.js";
+export * from "./Sound.js";
 export * from "./File.js";
 export * from "./ForumComment.js";
 export * from "./ForumPost.js";

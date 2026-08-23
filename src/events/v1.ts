@@ -19,6 +19,7 @@ import type {
   RelationshipStatus,
   Role,
   Server,
+  Sound,
   User,
 } from "stoat-api";
 
@@ -167,6 +168,15 @@ type ServerMessage =
   | { type: "UserPlatformWipe"; user_id: string; flags: number }
   | ({ type: "EmojiCreate" } & Emoji)
   | { type: "EmojiDelete"; id: string }
+  | ({ type: "SoundCreate" } & Sound)
+  | { type: "SoundUpdate"; id: string; data: Partial<Sound> }
+  | { type: "SoundDelete"; id: string }
+  | {
+      type: "SoundPlay";
+      channel_id: string;
+      sound_id: string;
+      user_id: string;
+    }
   | ({
       type: "Auth";
     } & (
@@ -993,6 +1003,47 @@ export async function handleEvent(
         client.emit("emojiDelete", emoji);
         client.emojis.delete(event.id);
       }
+      break;
+    }
+    case "SoundCreate": {
+      if (!client.sounds.has(event._id)) {
+        client.sounds.getOrCreate(event._id, event, true);
+      }
+      break;
+    }
+    case "SoundUpdate": {
+      if (client.sounds.getOrPartial(event.id)) {
+        // `?? undefined` de proposito: o payload traz `null` para limpar um
+        // campo, e o store guarda `undefined`.
+        client.sounds.updateUnderlyingObject(event.id, (anterior) => ({
+          ...anterior,
+          ...(event.data.name !== undefined
+            ? { name: event.data.name }
+            : {}),
+          ...(event.data.category !== undefined
+            ? { category: event.data.category ?? undefined }
+            : {}),
+        }));
+        client.emit("soundUpdate", client.sounds.get(event.id)!);
+      }
+      break;
+    }
+    case "SoundDelete": {
+      if (client.sounds.getOrPartial(event.id)) {
+        const sound = client.sounds.getUnderlyingObject(event.id);
+        client.emit("soundDelete", sound);
+        client.sounds.delete(event.id);
+      }
+      break;
+    }
+    case "SoundPlay": {
+      // Nao mexe em store: e um aviso efemero de "fulano tocou X", para a UI
+      // destacar o botao. Quem tocou ja ouve pela propria track.
+      client.emit("soundPlay", {
+        channelId: event.channel_id,
+        soundId: event.sound_id,
+        userId: event.user_id,
+      });
       break;
     }
     case "Auth": {

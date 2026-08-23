@@ -3,6 +3,7 @@ import { channelHydration } from "./channel.js";
 import { channelUnreadHydration } from "./channelUnread.js";
 import { channelWebhookHydration } from "./channelWebhook.js";
 import { emojiHydration } from "./emoji.js";
+import { soundHydration } from "./sound.js";
 import { forumCommentHydration } from "./forumComment.js";
 import { forumPostHydration } from "./forumPost.js";
 import { messageHydration } from "./message.js";
@@ -74,6 +75,7 @@ const hydrators = {
   channelUnread: channelUnreadHydration,
   channelWebhook: channelWebhookHydration,
   emoji: emojiHydration,
+  sound: soundHydration,
   forumComment: forumCommentHydration,
   forumPost: forumPostHydration,
   message: messageHydration,

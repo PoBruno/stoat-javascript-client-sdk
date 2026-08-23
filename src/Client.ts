@@ -12,6 +12,7 @@ import type { ForumPost } from "./classes/ForumPost.js";
 import type { Message } from "./classes/Message.js";
 import type { Server } from "./classes/Server.js";
 import type { ServerMember } from "./classes/ServerMember.js";
+import type { Sound } from "./classes/Sound.js";
 import type { User, UserLimits } from "./classes/User.js";
 import { AccountCollection } from "./collections/AccountCollection.js";
 import { BotCollection } from "./collections/BotCollection.js";
@@ -19,6 +20,7 @@ import { ChannelCollection } from "./collections/ChannelCollection.js";
 import { ChannelUnreadCollection } from "./collections/ChannelUnreadCollection.js";
 import { ChannelWebhookCollection } from "./collections/ChannelWebhookCollection.js";
 import { EmojiCollection } from "./collections/EmojiCollection.js";
+import { SoundCollection } from "./collections/SoundCollection.js";
 import { ForumCommentCollection } from "./collections/ForumCommentCollection.js";
 import { ForumPostCollection } from "./collections/ForumPostCollection.js";
 import { MessageCollection } from "./collections/MessageCollection.js";
@@ -34,6 +36,7 @@ import {
 import { ProtocolV1, handleEvent } from "./events/v1.js";
 import type { HydratedChannel } from "./hydration/channel.js";
 import type { HydratedEmoji } from "./hydration/emoji.js";
+import type { HydratedSound } from "./hydration/sound.js";
 import type { HydratedMessage } from "./hydration/message.js";
 import type { HydratedServer } from "./hydration/server.js";
 import type { HydratedServerMember } from "./hydration/serverMember.js";
@@ -105,6 +108,12 @@ export type Events = {
 
   emojiCreate: [emoji: Emoji];
   emojiDelete: [emoji: HydratedEmoji];
+  soundCreate: [sound: Sound];
+  soundUpdate: [sound: Sound];
+  soundDelete: [sound: HydratedSound];
+  soundPlay: [
+    evento: { channelId: string; soundId: string; userId: string },
+  ];
 
   userSlowmodes: [];
 };
@@ -184,6 +193,7 @@ export class Client extends AsyncEventEmitter<Events> {
   readonly channelUnreads;
   readonly channelWebhooks;
   readonly emojis;
+  readonly sounds;
   readonly forumComments;
   readonly forumPosts;
   readonly messages;
@@ -279,6 +289,7 @@ export class Client extends AsyncEventEmitter<Events> {
     this.channelUnreads = new ChannelUnreadCollection(this);
     this.channelWebhooks = new ChannelWebhookCollection(this);
     this.emojis = new EmojiCollection(this);
+    this.sounds = new SoundCollection(this);
     this.forumComments = new ForumCommentCollection(this);
     this.forumPosts = new ForumPostCollection(this);
     this.messages = new MessageCollection(this);
