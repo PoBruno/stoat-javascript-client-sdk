@@ -11,6 +11,8 @@ import type {
   FieldsMember,
   FieldsServer,
   FieldsUser,
+  ForumComment,
+  ForumPost,
   Member,
   MemberCompositeKey,
   Message,
@@ -84,6 +86,8 @@ type ServerMessage =
       append: Pick<Partial<Message>, "embeds">;
     }
   | { type: "MessageDelete"; id: string; channel: string }
+  | ({ type: "ForumPostCreate" } & ForumPost)
+  | ({ type: "ForumCommentCreate" } & ForumComment)
   | {
       type: "MessageReact";
       id: string;
@@ -449,6 +453,12 @@ export async function handleEvent(
         const message = client.messages.getUnderlyingObject(event.id);
         client.emit("messageDelete", message);
         client.messages.delete(event.id);
+      }
+      break;
+    }
+    case "ForumPostCreate": {
+      if (!client.forumPosts.has(event._id)) {
+        client.forumPosts.getOrCreate(event._id, event, true);
       }
       break;
     }

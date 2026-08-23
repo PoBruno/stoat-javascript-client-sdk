@@ -7,6 +7,8 @@ import type { DataLogin, Error, RevoltConfig, Role } from "stoat-api";
 
 import type { Channel } from "./classes/Channel.js";
 import type { Emoji } from "./classes/Emoji.js";
+import type { ForumComment } from "./classes/ForumComment.js";
+import type { ForumPost } from "./classes/ForumPost.js";
 import type { Message } from "./classes/Message.js";
 import type { Server } from "./classes/Server.js";
 import type { ServerMember } from "./classes/ServerMember.js";
@@ -17,6 +19,8 @@ import { ChannelCollection } from "./collections/ChannelCollection.js";
 import { ChannelUnreadCollection } from "./collections/ChannelUnreadCollection.js";
 import { ChannelWebhookCollection } from "./collections/ChannelWebhookCollection.js";
 import { EmojiCollection } from "./collections/EmojiCollection.js";
+import { ForumCommentCollection } from "./collections/ForumCommentCollection.js";
+import { ForumPostCollection } from "./collections/ForumPostCollection.js";
 import { MessageCollection } from "./collections/MessageCollection.js";
 import { ServerCollection } from "./collections/ServerCollection.js";
 import { ServerMemberCollection } from "./collections/ServerMemberCollection.js";
@@ -60,6 +64,8 @@ export type Events = {
     acknowledge: () => Promise<void>,
   ];
 
+  forumCommentCreate: [comment: ForumComment];
+  forumPostCreate: [post: ForumPost];
   messageCreate: [message: Message];
   messageUpdate: [message: Message, previousMessage: HydratedMessage];
   messageDelete: [message: HydratedMessage];
@@ -178,6 +184,8 @@ export class Client extends AsyncEventEmitter<Events> {
   readonly channelUnreads;
   readonly channelWebhooks;
   readonly emojis;
+  readonly forumComments;
+  readonly forumPosts;
   readonly messages;
   readonly servers;
   readonly serverMembers;
@@ -271,6 +279,8 @@ export class Client extends AsyncEventEmitter<Events> {
     this.channelUnreads = new ChannelUnreadCollection(this);
     this.channelWebhooks = new ChannelWebhookCollection(this);
     this.emojis = new EmojiCollection(this);
+    this.forumComments = new ForumCommentCollection(this);
+    this.forumPosts = new ForumPostCollection(this);
     this.messages = new MessageCollection(this);
     this.servers = new ServerCollection(this);
     this.serverMembers = new ServerMemberCollection(this);

@@ -10,6 +10,13 @@ import type { Hydrate } from "./index.js";
 export type HydratedChannel = {
   id: string;
   channelType: APIChannel["channel_type"];
+  /** Forum configuration, only on a ForumChannel */
+  forum?: {
+    defaultSort: "Hot" | "New" | "Top" | "Active";
+    availableTags: { id: string; name: string; colour?: string | null }[];
+    requireTag: boolean;
+    lastActivityId?: string;
+  };
 
   name: string;
   description?: string;
@@ -50,6 +57,21 @@ export const channelHydration: Hydrate<Merge<APIChannel>, HydratedChannel> = {
   functions: {
     id: (channel) => channel._id,
     channelType: (channel) => channel.channel_type,
+    // Without this the whole key is dropped with a Skipping key forum debug,
+    // so the client can never read the forum's tags or default sort.
+    forum: (channel) =>
+      channel.forum
+        ? {
+            defaultSort: channel.forum.default_sort ?? "Hot",
+            availableTags: (channel.forum.available_tags ?? []).map((tag) => ({
+              id: tag.id,
+              name: tag.name,
+              colour: tag.colour,
+            })),
+            requireTag: channel.forum.require_tag ?? false,
+            lastActivityId: channel.forum.last_activity_id ?? undefined,
+          }
+        : undefined,
     name: (channel) => channel.name,
     description: (channel) => channel.description!,
     icon: (channel, ctx) => new File(ctx as Client, channel.icon!),

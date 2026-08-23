@@ -4,10 +4,13 @@ import { ReactiveMap } from "@solid-primitives/map";
 import type { ReactiveSet } from "@solid-primitives/set";
 import type {
   Channel as APIChannel,
+  ForumPost as APIForumPost,
   Member as APIMember,
   Message as APIMessage,
   User as APIUser,
+  DataCreateForumPost,
   DataEditChannel,
+  DataEditForumChannel,
   DataMessageSearch,
   DataMessageSend,
   Invite,
@@ -27,6 +30,7 @@ import { Permission } from "../permissions/definitions.js";
 
 import type { ChannelWebhook } from "./ChannelWebhook.js";
 import type { File } from "./File.js";
+import type { ForumPost } from "./ForumPost.js";
 import type { Message } from "./Message.js";
 import type { Server } from "./Server.js";
 import type { ServerMember } from "./ServerMember.js";
@@ -302,15 +306,22 @@ export class Channel {
    */
   get unread(): boolean {
     if (
-      !this.lastMessageId ||
       this.type === "SavedMessages" ||
       this.#collection.client.options.channelExclusiveMuted(this)
     )
       return false;
 
+    // A forum has no message stream; its marker is the newest post or comment.
+    const latest =
+      this.type === "ForumChannel"
+        ? this.forum?.lastActivityId
+        : this.lastMessageId;
+
+    if (!latest) return false;
+
     const unread = this.#collection.client.channelUnreads.for(this);
     return (
-      (unread.lastMessageId ?? "0").localeCompare(this.lastMessageId) === -1 ||
+      (unread.lastMessageId ?? "0").localeCompare(latest) === -1 ||
       unread.messageMentionIds.size > 0
     );
   }
@@ -599,6 +610,104 @@ export class Channel {
     return messages.map((message) =>
       this.#collection.client.messages.getOrCreate(message._id, message),
     );
+  }
+
+  /**
+   * Create a post in this forum channel
+   * @param data Post creation route data
+   * @requires `ForumChannel`
+   * @returns Created post
+   */
+  async createPost(data: DataCreateForumPost): Promise<ForumPost> {
+    const post = await this.#collection.client.api.post(
+      `/channels/${this.id as ""}/posts`,
+      data,
+    );
+
+    return this.#collection.client.forumPosts.getOrCreate(post._id, post, true);
+  }
+
+  /**
+   * Forum configuration, only present on a forum channel
+   */
+  get forum() {
+    return this.#collection.getUnderlyingObject(this.id).forum;
+  }
+
+  /**
+   * Tags a post in this forum may carry
+   */
+  get forumTags() {
+    return this.forum?.availableTags ?? [];
+  }
+
+  /**
+   * Change this forum's tags, default ordering, or tag requirement
+   * @param data Changes
+   * @requires `ForumChannel`, `ManageChannel`
+   */
+  async editForum(data: DataEditForumChannel): Promise<void> {
+    const channel = await this.#collection.client.api.patch(
+      `/channels/${this.id as ""}/forum`,
+      data,
+    );
+
+    this.#collection.updateUnderlyingObject(
+      this.id,
+      hydrate("channel", channel, this.#collection.client, false),
+    );
+  }
+
+  /**
+   * Fetch a single post from this forum channel
+   * @param postId ID of the target post
+   * @requires `ForumChannel`
+   * @returns Post
+   */
+  async fetchPost(postId: string): Promise<ForumPost> {
+    const post = await this.#collection.client.api.get(
+      `/channels/${this.id as ""}/posts/${postId as ""}`,
+    );
+
+    return this.#collection.client.forumPosts.getOrCreate(post._id, post);
+  }
+
+  /**
+   * Fetch a page of posts from this forum channel, including their authors
+   * @param params Post fetching route data
+   * @requires `ForumChannel`
+   * @returns Object including posts, users and members
+   */
+  async fetchPosts(
+    params?: (APIRoutes & {
+      method: "get";
+      path: "/channels/{target}/posts";
+    })["params"],
+  ): Promise<{
+    posts: ForumPost[];
+    users: User[];
+    members: ServerMember[] | undefined;
+  }> {
+    const data = (await this.#collection.client.api.get(
+      `/channels/${this.id as ""}/posts`,
+      { ...params },
+    )) as {
+      posts: APIForumPost[];
+      users: APIUser[];
+      members?: APIMember[];
+    };
+
+    return batch(() => ({
+      posts: data.posts.map((post) =>
+        this.#collection.client.forumPosts.getOrCreate(post._id, post),
+      ),
+      users: data.users.map((user) =>
+        this.#collection.client.users.getOrCreate(user._id, user),
+      ),
+      members: data.members?.map((member) =>
+        this.#collection.client.serverMembers.getOrCreate(member._id, member),
+      ),
+    }));
   }
 
   /**

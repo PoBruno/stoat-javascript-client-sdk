@@ -5,6 +5,8 @@ export * from "./ChannelUnread.js";
 export * from "./ChannelWebhook.js";
 export * from "./Emoji.js";
 export * from "./File.js";
+export * from "./ForumComment.js";
+export * from "./ForumPost.js";
 export * from "./Invite.js";
 export * from "./Message.js";
 export * from "./MessageEmbed.js";
