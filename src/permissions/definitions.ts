@@ -105,8 +105,13 @@ export const Permission = {
    */
   ManageSoundboard: 2n ** 42n,
 
+  /**
+   * Queue and control music in a voice channel
+   */
+  UseMusicBox: 2n ** 43n,
+
   // * Misc. permissions
-  // % Bits 43 to 52: free area
+  // % Bits 44 to 52: free area
   // % Bits 53 to 64: do not use
 
   // * Grant all permissions
@@ -144,7 +149,8 @@ export const DEFAULT_PERMISSION =
   Permission.Speak +
   Permission.Video +
   Permission.Listen +
-  Permission.UseSoundboard;
+  Permission.UseSoundboard +
+  Permission.UseMusicBox;
 
 /**
  * Permissions in saved messages channel
