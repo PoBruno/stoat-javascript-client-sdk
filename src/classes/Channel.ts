@@ -67,6 +67,56 @@ export class Channel {
   }
 
   /**
+   * Insere um participante de voz localmente, sem esperar o servidor.
+   *
+   * A lista da sidebar le `voiceParticipants`, que so muda quando chega o
+   * `VoiceChannelJoin` pelo WebSocket. Esse evento nasce do webhook do
+   * LiveKit no daemon `voice-ingress` (`api.rs:95`) -- e o `join_call` do
+   * delta NAO cria estado de voz, so emite o token. Sao cinco saltos ate a
+   * lista refletir; medido em ~1.7s no dev local.
+   *
+   * Quando o evento de verdade chegar ele sobrescreve esta entrada, entao a
+   * unica janela de divergencia e o proprio intervalo que estamos encurtando.
+   *
+   * @param userId Id do usuario
+   * @param publishing Se ja esta publicando microfone
+   */
+  optimisticVoiceJoin(userId: string, publishing: boolean) {
+    const existente = this.voiceParticipants.get(userId);
+    if (existente) {
+      existente.update({ is_publishing: publishing });
+      return;
+    }
+
+    this.voiceParticipants.set(
+      userId,
+      new VoiceParticipant(this.#collection.client, {
+        id: userId,
+        joined_at: Date.now(),
+        is_receiving: true,
+        is_publishing: publishing,
+        screensharing: false,
+        camera: false,
+      }),
+    );
+  }
+
+  /**
+   * Remove um participante de voz localmente, sem esperar o servidor.
+   *
+   * Simetrico de `optimisticVoiceJoin`, e mais necessario ainda: nao existe
+   * rota REST de leave em canal de voz. A saida depende inteiramente do
+   * webhook `participant_left`, que na medicao levou de 15ms a **28
+   * segundos** -- o cliente que sai continua desenhado na chamada, com
+   * icone de microfone mudo, esse tempo todo.
+   *
+   * @param userId Id do usuario
+   */
+  optimisticVoiceLeave(userId: string) {
+    this.voiceParticipants.delete(userId);
+  }
+
+  /**
    * Write to string as a channel mention
    * @returns Formatted String
    */

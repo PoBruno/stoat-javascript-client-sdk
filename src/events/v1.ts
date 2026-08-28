@@ -1070,7 +1070,22 @@ export async function handleEvent(
       break;
     }
     case "VoiceChannelMove": {
-      // todo
+      // Alguem trocou de canal de voz. Sao duas colecoes a mexer, e deixar
+      // isto vazio (como estava) fazia o canal de ORIGEM guardar a pessoa
+      // para sempre -- ela aparecia em dois canais ao mesmo tempo, ate um
+      // reload da pagina.
+      const origem = client.channels.getOrPartial(event.from);
+      if (origem) {
+        origem.voiceParticipants.delete(event.user);
+      }
+
+      const destino = client.channels.getOrPartial(event.to);
+      if (destino) {
+        destino.voiceParticipants.set(
+          event.state.id,
+          new VoiceParticipant(client, event.state),
+        );
+      }
       break;
     }
     case "UserVoiceStateUpdate": {
@@ -1082,7 +1097,17 @@ export async function handleEvent(
       break;
     }
     case "UserMoveVoiceChannel": {
-      // todo
+      // NAO implementado de proposito, e isto e diferente de esquecido.
+      //
+      // O evento carrega `{ node, token }` -- um token novo do LiveKit para
+      // VOCE reconectar noutro canal, porque um moderador te moveu. Aplicar
+      // isso exige derrubar a sala atual e reconectar com o token novo, que e
+      // fluxo do app (`components/rtc/state.tsx`), nao do SDK; e nem da para
+      // saber daqui qual canal e o destino, so o token sabe.
+      //
+      // Mover usuario entre canais ainda nao existe na interface
+      // (stoatchat/for-web#980, aberto). Quando existir, o lugar de tratar e
+      // o `Voice`, chamando `connect(canal, { url, token })`.
       break;
     }
     case "UserSlowmodes": {
