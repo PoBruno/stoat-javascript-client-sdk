@@ -15,6 +15,7 @@ import type {
   DataCreateServerChannel,
   DataEditRole,
   DataEditServer,
+  DiscoverRequest,
   Override,
   Role,
 } from "stoat-api";
@@ -200,6 +201,13 @@ export class Server {
   }
 
   /**
+   * Approximate amount of members in this server
+   */
+  get approximateMemberCount(): number {
+    return this.#collection.getUnderlyingObject(this.id).approximateMemberCount;
+  }
+
+  /**
    * Whether this server is marked as mature
    */
   get mature(): boolean {
@@ -267,7 +275,9 @@ export class Server {
    * Default channel for this server
    */
   get defaultChannel(): Channel | undefined {
-    return this.orderedChannels.find((cat) => cat.channels.length)?.channels[0];
+    return this.orderedChannels
+      .flatMap((cat) => cat.channels)
+      .find((channel) => this.#previewCanView(channel));
   }
 
   /**
@@ -288,7 +298,9 @@ export class Server {
    * @returns Whether the server is unread
    */
   get unread(): boolean {
-    return !!this.channels.find((channel) => channel.unread);
+    return !!this.channels.find(
+      (channel) => channel.unread && this.#previewCanView(channel),
+    );
   }
 
   /**
@@ -296,9 +308,9 @@ export class Server {
    * @returns Array of message IDs which are unread
    */
   get mentions(): string[] {
-    const arr = this.channels.map((channel) =>
-      Array.from(channel.mentions?.values() ?? []),
-    );
+    const arr = this.channels
+      .filter((channel) => this.#previewCanView(channel))
+      .map((channel) => Array.from(channel.mentions?.values() ?? []));
 
     return ([] as string[]).concat(...arr);
   }
@@ -332,6 +344,26 @@ export class Server {
       server: this.id,
       user: this.#collection.client.user!.id,
     });
+  }
+
+  /**
+   * Whether a channel is visible to the roles we are previewing, if any
+   */
+  #previewCanView(channel: Channel): boolean {
+    return !this.previewRoles || channel.havePermission("ViewChannel");
+  }
+
+  /**
+   * Roles we are previewing in this server, from lowest to highest priority
+   */
+  get previewRoles(): ServerRole[] | undefined {
+    const viewAs = this.#collection.client.viewAs();
+    if (viewAs?.server !== this.id) return;
+
+    return viewAs.roles
+      .map((id) => this.roles.get(id)!)
+      .filter((role) => role)
+      .sort((a, b) => b.rank! - a.rank!);
   }
 
   /**
@@ -451,12 +483,13 @@ export class Server {
       this.id,
       hydrate(
         "server",
-        await this.#collection.client.api.patch(
+        // Cast as APIServer because TypeScript matches both /roles/ranks and /roles/${role_id} in stoat-api routes
+        (await this.#collection.client.api.patch(
           `/servers/${this.id as ""}/roles/ranks`,
           {
             ranks: roleIds,
           },
-        ),
+        )) as APIServer,
         this.#collection.client,
         false,
       ),
@@ -485,6 +518,10 @@ export class Server {
         }
 
         this.#collection.delete(this.id);
+
+        if (this.#collection.client.viewAs()?.server === this.id) {
+          this.#collection.client.setViewAs();
+        }
       }
       // TODO: delete members, emoji, etc
     });
@@ -902,5 +939,34 @@ export class Server {
     }
 
     return highest;
+  }
+
+  /**
+   * Add server to the discover request queue
+   */
+  async requestDiscover(): Promise<void> {
+    await this.#collection.client.api.put(`/servers/${this.id as ""}/discover`);
+  }
+
+  /**
+   * Get the status of the discover request for this server
+   * @returns The discovery request for this server if one exists
+   */
+  async discoverRequestStatus(): Promise<DiscoverRequest> {
+    return await this.#collection.client.api.get(
+      `/servers/${this.id as ""}/discover`,
+    );
+  }
+
+  /**
+   * Cancel the discover request for this server
+   *
+   * This cannot be used to remove servers from discover that have already been accepted
+   * and should only be called on servers that have an outstanding discover request.
+   */
+  async cancelDiscoverRequest() {
+    await this.#collection.client.api.delete(
+      `/servers/${this.id as ""}/discover`,
+    );
   }
 }

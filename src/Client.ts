@@ -3,7 +3,12 @@ import { batch, createSignal } from "solid-js";
 
 import { AsyncEventEmitter } from "@vladfrangu/async_event_emitter";
 import { API } from "stoat-api";
-import type { DataLogin, Error, RevoltConfig, Role } from "stoat-api";
+import type {
+  DataLogin,
+  RevoltConfig,
+  Role,
+  Error as StoatError,
+} from "stoat-api";
 
 import type { Channel } from "./classes/Channel.js";
 import type { Emoji } from "./classes/Emoji.js";
@@ -54,7 +59,7 @@ export type Session = { _id: string; token: string; user_id: string } | string;
  * Events provided by the client
  */
 export type Events = {
-  error: [error: Error];
+  error: [error: StoatError | Error | Event];
 
   connected: [];
   connecting: [];
@@ -105,6 +110,7 @@ export type Events = {
   // ^ userRelationshipChanged: [user: User, previousRelationship: RelationshipStatus];
   // ^ userPresenceChanged: [user: User, previousPresence: boolean];
   userSettingsUpdate: [id: string, update: Record<string, [number, string]>];
+  entitlementsUpdate: [entitlements: ProtocolV1["types"]["entitlement"][]];
 
   emojiCreate: [emoji: Emoji];
   emojiDelete: [emoji: HydratedEmoji];
@@ -219,7 +225,21 @@ export class Client extends AsyncEventEmitter<Events> {
 
   readonly connectionFailureCount: Accessor<number>;
   #setConnectionFailureCount: Setter<number>;
+
+  /**
+   * Entitlements the current user holds, as last sent by the server.
+   * Note that passing an expiration date will NOT remove its data,
+   * so you may need to keep track of expiration yourself.
+   */
+  readonly entitlements: Accessor<ProtocolV1["types"]["entitlement"][]>;
+  #setEntitlements: Setter<ProtocolV1["types"]["entitlement"][]>;
   #reconnectTimeout: number | undefined;
+
+  /**
+   * Server and roles to calculate permissions as, for previewing a role
+   */
+  readonly viewAs: Accessor<{ server: string; roles: string[] } | undefined>;
+  #setViewAs: Setter<{ server: string; roles: string[] } | undefined>;
 
   /**
    * Create Stoat.js Client
@@ -269,6 +289,8 @@ export class Client extends AsyncEventEmitter<Events> {
       baseURL: this.options.baseURL,
     });
 
+    this.#guardAPI();
+
     const [configured, setConfigured] = createSignal(
       configuration !== undefined,
     );
@@ -282,6 +304,18 @@ export class Client extends AsyncEventEmitter<Events> {
     const [connectionFailureCount, setConnectionFailureCount] = createSignal(0);
     this.connectionFailureCount = connectionFailureCount;
     this.#setConnectionFailureCount = setConnectionFailureCount;
+
+    const [viewAs, setViewAs] = createSignal<
+      { server: string; roles: string[] } | undefined
+    >();
+    this.viewAs = viewAs;
+    this.#setViewAs = setViewAs;
+
+    const [entitlements, setEntitlements] = createSignal<
+      ProtocolV1["types"]["entitlement"][]
+    >([]);
+    this.entitlements = entitlements;
+    this.#setEntitlements = setEntitlements;
 
     this.account = new AccountCollection(this);
     this.bots = new BotCollection(this);
@@ -299,7 +333,9 @@ export class Client extends AsyncEventEmitter<Events> {
     this.users = new UserCollection(this);
 
     this.events = new EventClient(1, "json", this.options);
-    this.events.on("error", (error) => this.emit("error", error));
+    this.events.on("error", (error) =>
+      this.listenerCount("error") > 0 ? this.emit("error", error) : undefined,
+    );
     this.events.on("state", (state) => {
       switch (state) {
         case ConnectionState.Connected:
@@ -349,11 +385,60 @@ export class Client extends AsyncEventEmitter<Events> {
   }
 
   /**
+   * Calculate permissions in a server as if we only had the given roles
+   */
+  setViewAs(server?: string, roles: string[] = []): void {
+    this.#setViewAs(server ? { server, roles } : undefined);
+  }
+
+  /**
+   * Whether a request would make changes in the server we are previewing
+   */
+  #blockedWhilePreviewing(
+    method: string,
+    path: string,
+    data?: unknown,
+  ): boolean {
+    const server = this.viewAs()?.server;
+    if (!server || /\/(ack|search)(\/|$)/.test(path)) return false;
+
+    const [, type, id, sub] = path.split("/");
+    if (type === "servers") return id === server;
+    if (type === "channels") {
+      if (id === "create") return false;
+      const channel = this.channels.get(id);
+      return channel ? channel.serverId === server : true;
+    }
+    if (type === "custom" && id === "emoji") {
+      if (method === "put") {
+        return (data as { parent?: { id?: string } })?.parent?.id === server;
+      }
+      const emoji = this.emojis.get(sub);
+      return emoji
+        ? emoji.parent.type === "Server" && emoji.parent.id === server
+        : true;
+    }
+    if (type === "webhooks") {
+      const webhook = this.channelWebhooks.get(id);
+      return webhook
+        ? webhook.channel
+          ? webhook.channel.serverId === server
+          : true
+        : true;
+    }
+    if (type === "bots" && sub === "invite") {
+      return (data as { server?: string })?.server === server;
+    }
+    if (type === "invites") return method === "delete";
+
+    return false;
+  }
+
+  /**
    * Connect to Revolt
    */
   connect(): void {
     clearTimeout(this.#reconnectTimeout);
-    this.events.disconnect();
     this.#setReady(false);
     this.events.connect(
       this.configuration?.ws ?? "wss://stoat.chat/events",
@@ -396,6 +481,23 @@ export class Client extends AsyncEventEmitter<Events> {
         revolt: this.#session,
       },
     });
+
+    this.#guardAPI();
+  }
+
+  /**
+   * Block changes to a server while previewing it as a role
+   */
+  #guardAPI(): void {
+    const req = this.api.req.bind(this.api);
+    this.api.req = ((method: string, path: string, ...args: unknown[]) =>
+      method !== "get" && this.#blockedWhilePreviewing(method, path, args[0])
+        ? Promise.reject({ type: "ViewingAsRole" })
+        : (req as (...args: unknown[]) => Promise<unknown>)(
+            method,
+            path,
+            ...args,
+          )) as typeof this.api.req;
   }
 
   /**
@@ -443,6 +545,16 @@ export class Client extends AsyncEventEmitter<Events> {
     this.events.removeAllListeners();
     this.removeAllListeners();
     this.events.disconnect();
+    this.#setEntitlements([]);
+    this.#setViewAs(undefined);
+  }
+
+  /**
+   * Replace the current user's entitlements, from the events socket
+   * @internal
+   */
+  setEntitlements(entitlements: ProtocolV1["types"]["entitlement"][]): void {
+    this.#setEntitlements(entitlements);
   }
 
   /**

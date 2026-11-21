@@ -9,6 +9,7 @@ import type {
   Message as APIMessage,
   User as APIUser,
   DataCreateForumPost,
+  DataCreateInvite,
   DataEditChannel,
   DataEditForumChannel,
   DataMessageSearch,
@@ -339,7 +340,7 @@ export class Channel {
    * Time when the last message was sent
    */
   get lastMessageAt(): Date | undefined {
-    return this.lastMessageId
+    return this.lastMessageId && this.lastMessageId.length === 26
       ? new Date(decodeTime(this.lastMessageId))
       : undefined;
   }
@@ -868,12 +869,14 @@ export class Channel {
 
   /**
    * Create an invite to the channel
+   * @param data Invite options
    * @requires `TextChannel`
    * @returns Newly created invite code
    */
-  async createInvite(): Promise<Invite> {
+  async createInvite(data: DataCreateInvite = {}): Promise<Invite> {
     return await this.#collection.client.api.post(
       `/channels/${this.id as ""}/invites`,
+      data,
     );
   }
 

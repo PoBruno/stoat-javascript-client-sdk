@@ -95,23 +95,28 @@ export const Permission = {
   // Access server audit logs
   ViewAuditLogs: 2n ** 40n,
 
+  /// Use emoji from other servers
+  UseExternalEmojis: 2n ** 41n,
+
+  // * Misc. permissions
+  // % Bits 42 to 48: free area
+  // % Bits 49 to 51: fork Monga (eram 41-43; o upstream passou a usar o 41)
+
   /**
    * Play soundboard sounds in a voice channel
    */
-  UseSoundboard: 2n ** 41n,
+  UseSoundboard: 2n ** 49n,
 
   /**
    * Upload, rename and remove soundboard sounds
    */
-  ManageSoundboard: 2n ** 42n,
+  ManageSoundboard: 2n ** 50n,
 
   /**
    * Queue and control music in a voice channel
    */
-  UseMusicBox: 2n ** 43n,
+  UseMusicBox: 2n ** 51n,
 
-  // * Misc. permissions
-  // % Bits 44 to 52: free area
   // % Bits 53 to 64: do not use
 
   // * Grant all permissions
@@ -170,4 +175,5 @@ export const DEFAULT_PERMISSION_SERVER =
   DEFAULT_PERMISSION +
   Permission.React +
   Permission.ChangeNickname +
-  Permission.ChangeAvatar;
+  Permission.ChangeAvatar +
+  Permission.UseExternalEmojis;
